@@ -98,11 +98,11 @@ export default {
               });
             }
   
-            // リンク履歴を取得
+            // リンク履歴を取得（nullのリンクは除外）
               const linkHistory = await env.DB.prepare(`
-                  SELECT count, link 
+                  SELECT count, link, date
                   FROM link 
-                  WHERE userId = ? 
+                  WHERE userId = ? AND link IS NOT NULL
                   ORDER BY count DESC 
                   LIMIT 50
               `).bind(session.userId).all();
@@ -187,13 +187,12 @@ export default {
               WHERE userId = ?
             `).bind(session.userId, session.userId)
             .first()
-            .then(async (result) => {
-              if (link && link.trim() !== '') {
-                  await env.DB.prepare(`
-                    INSERT INTO link (userId, count, link) 
-                    VALUES (?, (SELECT count FROM user_info WHERE userId = ?), ?)
-                  `).bind(session.userId, session.userId, link).run();
-                }
+            .then(async () => {
+              // 毎回linkテーブルに記録を追加（linkが空の場合はnullとして保存）
+              await env.DB.prepare(`
+                INSERT INTO link (userId, count, link) 
+                VALUES (?, (SELECT count FROM user_info WHERE userId = ?), ?)
+              `).bind(session.userId, session.userId, link && link.trim() !== '' ? link : null).run();
             });
   
             const headers = new Headers();
@@ -257,11 +256,11 @@ export default {
               });
             }
   
-            // リンク履歴を取得
+            // リンク履歴を取得（nullのリンクは除外）
             const linkHistory = await env.DB.prepare(`
-              SELECT count, link 
+              SELECT count, link, date
               FROM link 
-              WHERE userId = ? 
+              WHERE userId = ? AND link IS NOT NULL
               ORDER BY count DESC 
               LIMIT 50
             `).bind(userId).all();
@@ -595,6 +594,7 @@ export default {
                   <tr>
                     <th>カウント</th>
                     <th>リンク</th>
+                    <th>日付</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -602,8 +602,9 @@ export default {
                     <tr>
                       <td>${entry.count}</td>
                       <td class="link-cell">
-                        ${entry.link ? `<a href="${entry.link}" target="_blank">${entry.link}</a>` : '-'}
+                        <a href="${entry.link}" target="_blank">${entry.link}</a>
                       </td>
+                      <td>${new Date(entry.date).toLocaleString('ja-JP')}</td>
                     </tr>
                   `).join('')}
                 </tbody>

@@ -6,9 +6,11 @@ CREATE TABLE user_info (
 );
 
 -- Create link table
+DROP TABLE IF EXISTS link;
 CREATE TABLE link (
   userId TEXT,
   count INTEGER,
   link TEXT,
+  date DATETIME DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (userId, count)
 );
