@@ -1,0 +1,13 @@
+name = "counter-app"
+main = "src/index.js"
+compatibility_date = "2024-01-15"
+
+[vars]
+LINE_CHANNEL_ID = "2006779304"
+LINE_CHANNEL_SECRET = "248ac959337268648d7bb925952d546a"
+LINE_CALLBACK_URL = "https://counter-app.testbasaapp.workers.dev/callback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "master_count"
+database_id = "92dd9058-48af-4134-82b5-5ac87755dc60"
