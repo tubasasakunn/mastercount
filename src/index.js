@@ -220,8 +220,18 @@ export default {
                   ORDER BY count DESC 
                   LIMIT 100
               `).all();
+  
+              // 上位10人のユーザーの時系列データを取得
+              const top10Users = rankings.results.slice(0, 10);
+              const timeseriesData = await env.DB.prepare(`
+                  SELECT l.userId, l.count, l.date, u.name
+                  FROM link l
+                  JOIN user_info u ON l.userId = u.userId
+                  WHERE l.userId IN (${top10Users.map(() => '?').join(',')})
+                  ORDER BY l.date
+              `).bind(...top10Users.map(user => user.userId)).all();
           
-              return new Response(createRankingPage(rankings.results), {
+              return new Response(createRankingPage(rankings.results, timeseriesData.results), {
                   headers: { 'Content-Type': 'text/html;charset=utf-8' },
               });
               } catch (error) {
@@ -351,7 +361,31 @@ export default {
     `;
   }
   
-  function createRankingPage(rankings) {
+  function createRankingPage(rankings, timeseriesData) {
+      // グラフデータの準備
+      const users = [...new Set(timeseriesData.map(d => d.name))];
+      const chartData = [];
+      
+      // 日付でグループ化
+      const groupedByDate = {};
+      timeseriesData.forEach(d => {
+          const date = new Date(d.date).toISOString().split('T')[0];
+          if (!groupedByDate[date]) {
+              groupedByDate[date] = {};
+          }
+          groupedByDate[date][d.name] = d.count;
+      });
+  
+      // チャートデータの整形
+      Object.entries(groupedByDate)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .forEach(([date, counts]) => {
+              const dataPoint = { date };
+              users.forEach(user => {
+                  dataPoint[user] = counts[user] || null;
+              });
+              chartData.push(dataPoint);
+          });
       return `
         <!DOCTYPE html>
         <html>
@@ -453,6 +487,88 @@ export default {
                 </tbody>
               </table>
             </div>
+  
+            <div id="chart-container" class="mt-8" style="height: 400px; width: 100%;">
+              <h2 class="text-xl font-bold mb-4">カウント推移</h2>
+              <div style="height: 400px; position: relative;">
+                <canvas id="timeChart"></canvas>
+              </div>
+            </div>
+  
+            <!-- Chart.jsの読み込み -->
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+            
+            <script>
+              // チャートデータの準備
+              const chartData = ${JSON.stringify(chartData)};
+              const users = ${JSON.stringify(users)};
+              
+              // カラーパレット
+              const colors = [
+                  '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+                  '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'
+              ];
+  
+              // データセットの作成
+              const datasets = users.map((user, index) => ({
+                label: user,
+                data: chartData.map(d => d[user]),
+                borderColor: colors[index % colors.length],
+                tension: 0.4,
+                fill: false,
+                pointRadius: 0
+              }));
+  
+              // チャートの作成
+              new Chart(document.getElementById('timeChart'), {
+                type: 'line',
+                data: {
+                  labels: chartData.map(d => {
+                    const date = new Date(d.date);
+                    return \`\${date.getMonth() + 1}/\${date.getDate()}\`;
+                  }),
+                  datasets: datasets
+                },
+                options: {
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  interaction: {
+                    mode: 'index',
+                    intersect: false,
+                  },
+                  plugins: {
+                    tooltip: {
+                      callbacks: {
+                        title: (context) => {
+                          const date = new Date(chartData[context[0].dataIndex].date);
+                          return \`\${date.getFullYear()}年\${date.getMonth() + 1}月\${date.getDate()}日\`;
+                        }
+                      }
+                    },
+                    legend: {
+                      position: 'bottom',
+                      labels: {
+                        usePointStyle: true,
+                        padding: 20
+                      }
+                    }
+                  },
+                  scales: {
+                    x: {
+                      grid: {
+                        display: false
+                      }
+                    },
+                    y: {
+                      beginAtZero: true,
+                      grid: {
+                        color: '#f0f0f0'
+                      }
+                    }
+                  }
+                }
+              });
+            </script>
           </body>
         </html>
       `;
