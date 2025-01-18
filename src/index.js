@@ -392,7 +392,7 @@ export default {
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>カウンターランキング</title>
+            <title>マスターーランキング</title>
             <style>
               body {
                 font-family: sans-serif;
@@ -582,7 +582,7 @@ export default {
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>カウンターアプリ</title>
+            <title>Master Count</title>
             <style>
               body {
                 font-family: sans-serif;
@@ -697,7 +697,7 @@ export default {
               <h1>こんにちは、${userInfo.name}さん</h1>
               <div class="count">現在のカウント: ${userInfo.count}</div>
               <form action="/increment" method="POST">
-                <button type="submit" class="count-button">タップして<br>カウントアップ</button>
+                <button type="submit" class="count-button">マスター<br>カウント</button>
                 <input type="text" name="link" placeholder="リンクを入力（任意）">
               </form>
               
