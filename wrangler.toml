@@ -6,6 +6,7 @@ compatibility_date = "2024-01-15"
 LINE_CHANNEL_ID = "2006779304"
 LINE_CHANNEL_SECRET = "248ac959337268648d7bb925952d546a"
 LINE_CALLBACK_URL = "https://counter-app.testbasaapp.workers.dev/callback"
+LINE_CHANNEL_ACCESS_TOKEN = "4pt518B5pRHn3zk/vZwvmYtjUooCBM6jPU/SnZq0Acog+eJDB7tK7N6IM7IoZrxojUvZbhmxkGA50FufidyK2IgoHvlFdwzw7tAXtHFyti8//ljvpzUBOS+WTPG6FvEY2YSwOQVEh6u40R+K1AqoRwdB04t89/1O/w1cDnyilFU="
 
 [[d1_databases]]
 binding = "DB"
