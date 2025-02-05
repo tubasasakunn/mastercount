@@ -5,49 +5,113 @@
  * @returns {string}
  */
 export function createRankingPage(rankings, timeseriesData) {
-  // グラフデータの準備
+  // ユーザー一覧の取得
   const users = [...new Set(timeseriesData.map(d => d.name))];
-  const chartData = [];
   
-  // 日付範囲の取得
-  const dates = timeseriesData.map(d => new Date(d.date).toISOString().split('T')[0]);
-  const minDate = new Date(Math.min(...dates.map(d => new Date(d))));
-  const maxDate = new Date(Math.max(...dates.map(d => new Date(d))));
-
-  // ユーザーごとの最新のカウント値を保持
-  const lastKnownCounts = {};
-  
-  // 日付でグループ化
-  const groupedByDate = {};
-  timeseriesData.forEach(d => {
-    const date = new Date(d.date).toISOString().split('T')[0];
-    if (!groupedByDate[date]) {
-      groupedByDate[date] = {};
-    }
-    groupedByDate[date][d.name] = d.count;
-    lastKnownCounts[d.name] = d.count;
-  });
-  
-  // すべての日付に対してデータポイントを生成
-  const currentDate = new Date(minDate);
-  while (currentDate <= maxDate) {
-    const dateStr = currentDate.toISOString().split('T')[0];
-    const dataPoint = { date: dateStr };
+  const scriptContent = `
+    // ユーザーと日付の準備
+    const users = ${JSON.stringify(users)};
+    const timeseriesData = ${JSON.stringify(timeseriesData)};
     
-    users.forEach(user => {
-      if (groupedByDate[dateStr] && groupedByDate[dateStr][user] !== undefined) {
-        // その日のデータが存在する場合
-        dataPoint[user] = groupedByDate[dateStr][user];
-        lastKnownCounts[user] = groupedByDate[dateStr][user];
-      } else {
-        // データが存在しない場合は直前の値を使用
-        dataPoint[user] = lastKnownCounts[user] || null;
+    const dates = [...new Set(timeseriesData.map(d => 
+      new Date(d.date).toISOString().split('T')[0]
+    ))].sort();
+    
+    // 各ユーザーの前回の値を保持
+    const previousValues = {};
+    
+    // 日付でグループ化
+    const groupedByDate = {};
+    timeseriesData.forEach(d => {
+      const date = new Date(d.date).toISOString().split('T')[0];
+      if (!groupedByDate[date]) {
+        groupedByDate[date] = {};
+      }
+      groupedByDate[date][d.name] = d.count;
+    });
+
+    // 日付順にデータポイントを生成
+    const chartData = dates.map(dateStr => {
+      const dataPoint = { date: dateStr };
+      
+      users.forEach(user => {
+        if (groupedByDate[dateStr] && groupedByDate[dateStr][user] !== undefined) {
+          dataPoint[user] = groupedByDate[dateStr][user];
+          previousValues[user] = groupedByDate[dateStr][user];
+        } else {
+          dataPoint[user] = previousValues[user] || null;
+        }
+      });
+      
+      return dataPoint;
+    });
+
+    // カラーパレット
+    const colors = [
+      '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+      '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'
+    ];
+
+    // データセットの作成
+    const datasets = users.map((user, index) => ({
+      label: user,
+      data: chartData.map(d => d[user]),
+      borderColor: colors[index % colors.length],
+      tension: 0.4,
+      fill: false,
+      pointRadius: 0
+    }));
+
+    // チャートの作成
+    new Chart(document.getElementById('timeChart'), {
+      type: 'line',
+      data: {
+        labels: chartData.map(d => {
+          const date = new Date(d.date);
+          return \`\${date.getMonth() + 1}/\${date.getDate()}\`;
+        }),
+        datasets: datasets
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+          mode: 'index',
+          intersect: false,
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              title: (context) => {
+                const date = new Date(chartData[context[0].dataIndex].date);
+                return \`\${date.getFullYear()}年\${date.getMonth() + 1}月\${date.getDate()}日\`;
+              }
+            }
+          },
+          legend: {
+            position: 'bottom',
+            labels: {
+              usePointStyle: true,
+              padding: 20
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: {
+              display: false
+            }
+          },
+          y: {
+            beginAtZero: true,
+            grid: {
+              color: '#f0f0f0'
+            }
+          }
+        }
       }
     });
-    
-    chartData.push(dataPoint);
-    currentDate.setDate(currentDate.getDate() + 1);
-  };
+  `;
 
   return `
     <!DOCTYPE html>
@@ -162,75 +226,7 @@ export function createRankingPage(rankings, timeseriesData) {
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
         
         <script>
-          // チャートデータの準備
-          const chartData = ${JSON.stringify(chartData)};
-          const users = ${JSON.stringify(users)};
-          
-          // カラーパレット
-          const colors = [
-            '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
-            '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'
-          ];
-
-          // データセットの作成
-          const datasets = users.map((user, index) => ({
-            label: user,
-            data: chartData.map(d => d[user]),
-            borderColor: colors[index % colors.length],
-            tension: 0.4,
-            fill: false,
-            pointRadius: 0
-          }));
-
-          // チャートの作成
-          new Chart(document.getElementById('timeChart'), {
-            type: 'line',
-            data: {
-              labels: chartData.map(d => {
-                const date = new Date(d.date);
-                return \`\${date.getMonth() + 1}/\${date.getDate()}\`;
-              }),
-              datasets: datasets
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              interaction: {
-                mode: 'index',
-                intersect: false,
-              },
-              plugins: {
-                tooltip: {
-                  callbacks: {
-                    title: (context) => {
-                      const date = new Date(chartData[context[0].dataIndex].date);
-                      return \`\${date.getFullYear()}年\${date.getMonth() + 1}月\${date.getDate()}日\`;
-                    }
-                  }
-                },
-                legend: {
-                  position: 'bottom',
-                  labels: {
-                    usePointStyle: true,
-                    padding: 20
-                  }
-                }
-              },
-              scales: {
-                x: {
-                  grid: {
-                    display: false
-                  }
-                },
-                y: {
-                  beginAtZero: true,
-                  grid: {
-                    color: '#f0f0f0'
-                  }
-                }
-              }
-            }
-          });
+          ${scriptContent}
         </script>
       </body>
     </html>
