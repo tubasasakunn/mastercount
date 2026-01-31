@@ -2,9 +2,11 @@
  * メインページのHTMLを生成
  * @param {Object} userInfo - ユーザー情報
  * @param {Array} linkHistory - リンク履歴
+ * @param {number} yearCount - 今年のカウント数
+ * @param {number} currentYear - 今年
  * @returns {string}
  */
-export function createMainPage(userInfo, linkHistory) {
+export function createMainPage(userInfo, linkHistory, yearCount, currentYear) {
     return `
       <!DOCTYPE html>
       <html>
@@ -124,15 +126,20 @@ export function createMainPage(userInfo, linkHistory) {
         <body>
           <div class="container">
             <h1>こんにちは、${userInfo.name}さん</h1>
-            <div class="count">現在のカウント: ${userInfo.count}</div>
+            <div class="count">${currentYear}年カウント: ${yearCount}</div>
             <form action="/increment" method="POST">
               <button type="submit" class="count-button">マスター<br>カウント</button>
               <input type="text" name="link" placeholder="リンクを入力（任意）">
             </form>
             
-            <a href="/ranking" class="ranking-button">
-              👑 ランキングを見る
-            </a>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
+              <a href="/ranking" class="ranking-button">
+                👑 ランキングを見る
+              </a>
+              <a href="/adult" class="ranking-button" style="background-color: #ff6b6b;">
+                🔞 Ero-Hub
+              </a>
+            </div>
   
             <table class="history-table">
               <thead>
@@ -145,7 +152,7 @@ export function createMainPage(userInfo, linkHistory) {
               <tbody>
                 ${linkHistory.map(entry => `
                   <tr>
-                    <td>${entry.count}</td>
+                    <td>${entry.yearCount}</td>
                     <td class="link-cell">
                       <a href="${entry.link}" target="_blank">${entry.link}</a>
                     </td>

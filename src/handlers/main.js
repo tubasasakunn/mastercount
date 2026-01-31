@@ -1,6 +1,7 @@
 import { getSession } from '../utils/session';
 import { createNameInputForm } from '../templates/nameInput';
 import { createMainPage } from '../templates/main';
+import { nowJST } from '../utils/timeUtils';
 
 /**
  * メインページを処理
@@ -21,6 +22,10 @@ export async function handleMain(request, env) {
   }
 
   try {
+    const jstNow = nowJST();
+    const currentYear = jstNow.getUTCFullYear();
+    const currentYearStart = `${currentYear}-01-01 00:00:00`;
+
     // ユーザー情報を取得
     const userInfo = await env.DB.prepare(
       'SELECT * FROM user_info WHERE userId = ?'
@@ -33,17 +38,25 @@ export async function handleMain(request, env) {
       });
     }
 
-    // リンク履歴を取得（nullのリンクは除外）
+    // 今年のカウント数を取得
+    const yearCount = await env.DB.prepare(`
+      SELECT COUNT(*) as count
+      FROM link
+      WHERE userId = ? AND date >= ?
+    `).bind(session.userId, currentYearStart).first();
+
+    // 今年のリンク履歴を取得（nullのリンクは除外）
     const linkHistory = await env.DB.prepare(`
-      SELECT count, link, date
-      FROM link 
-      WHERE userId = ? AND link IS NOT NULL
-      ORDER BY count DESC 
+      SELECT count, link, date,
+        ROW_NUMBER() OVER (ORDER BY date ASC) as yearCount
+      FROM link
+      WHERE userId = ? AND link IS NOT NULL AND date >= ?
+      ORDER BY date DESC
       LIMIT 50
-    `).bind(session.userId).all();
+    `).bind(session.userId, currentYearStart).all();
 
     // メインページを表示
-    return new Response(createMainPage(userInfo, linkHistory.results), {
+    return new Response(createMainPage(userInfo, linkHistory.results, yearCount.count, currentYear), {
       headers: { 'Content-Type': 'text/html;charset=utf-8' },
     });
   } catch (error) {

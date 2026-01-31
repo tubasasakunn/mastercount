@@ -45,18 +45,9 @@ export async function handleWebhook(request, env) {
           'SELECT name, count FROM user_info WHERE userId = ?'
         ).bind(userId).first();
 
-        // トップ3のランキングを取得
-        const rankings = await env.DB.prepare(`
-          SELECT name, count 
-          FROM user_info 
-          ORDER BY count DESC 
-          LIMIT 10
-        `).all();
-
-        // ランキングメッセージの作成
-        const rankingMessage = rankings.results
-          .map((user, index) => `${index + 1}位: ${user.name}(${user.count})`)
-          .join('\n');
+        // ランダムにコメントを選択（定数クラスから取得）
+        const { RANDOM_RESPONSE_MESSAGES } = await import('../constants/messages.js');
+        const randomComment = RANDOM_RESPONSE_MESSAGES[Math.floor(Math.random() * RANDOM_RESPONSE_MESSAGES.length)];
 
         // LINEメッセージAPIでリプライ
         const replyToken = event.replyToken;
@@ -74,7 +65,7 @@ export async function handleWebhook(request, env) {
             },
             {
               type: 'text',
-              text: `【現在のランキング】\n${rankingMessage}`
+              text: randomComment
             }
           ]
           })

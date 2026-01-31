@@ -1,50 +1,104 @@
 /**
  * ランキングページのHTMLを生成
- * @param {Array} rankings - ランキングデータ
+ * @param {Array} rankings - 今年のランキングデータ
  * @param {Array} timeseriesData - 時系列データ
+ * @param {Object|null} lastYearChampion - 前年の1位
+ * @param {Array} lastYearSamePeriodRankings - 前年同期間のランキング
+ * @param {number} currentYear - 今年
+ * @param {number} lastYear - 前年
+ * @param {Array} lastYearChampionTimeseries - 前年1位の時系列データ
  * @returns {string}
  */
-export function createRankingPage(rankings, timeseriesData) {
+export function createRankingPage(rankings, timeseriesData, lastYearChampion, lastYearSamePeriodRankings, currentYear, lastYear, lastYearChampionTimeseries) {
   // ユーザー一覧の取得
   const users = [...new Set(timeseriesData.map(d => d.name))];
   
   const scriptContent = `
-    // ユーザーと日付の準備
+    // データの準備
     const users = ${JSON.stringify(users)};
     const timeseriesData = ${JSON.stringify(timeseriesData)};
-    
-    const dates = [...new Set(timeseriesData.map(d => 
-      new Date(d.date).toISOString().split('T')[0]
-    ))].sort();
-    
-    // 各ユーザーの前回の値を保持
-    const previousValues = {};
-    
-    // 日付でグループ化
-    const groupedByDate = {};
-    timeseriesData.forEach(d => {
-      const date = new Date(d.date).toISOString().split('T')[0];
-      if (!groupedByDate[date]) {
-        groupedByDate[date] = {};
-      }
-      groupedByDate[date][d.name] = d.count;
+    const lastYearChampionTimeseries = ${JSON.stringify(lastYearChampionTimeseries || [])};
+    const lastYearChampion = ${JSON.stringify(lastYearChampion)};
+    const currentYear = ${currentYear};
+    const lastYear = ${lastYear};
+
+    // 日付をJSTに変換する関数
+    function toJSTDate(dateStr) {
+      const date = new Date(dateStr);
+      return new Date(date.getTime() + (9 * 60 * 60 * 1000)); // UTC+9
+    }
+
+    // 1/1からの日数を計算（0始まり）
+    function getDayOfYear(date) {
+      const year = date.getUTCFullYear();
+      const start = new Date(Date.UTC(year, 0, 1));
+      return Math.floor((date - start) / (24 * 60 * 60 * 1000));
+    }
+
+    // 今日のJST日付を取得
+    const todayJST = toJSTDate(new Date());
+    const todayDayOfYear = getDayOfYear(todayJST);
+
+    // 1/1から今日までのラベルを生成
+    const labels = [];
+    for (let i = 0; i <= todayDayOfYear; i++) {
+      const d = new Date(Date.UTC(currentYear, 0, 1 + i));
+      labels.push(\`\${d.getUTCMonth() + 1}/\${d.getUTCDate()}\`);
+    }
+
+    // ユーザーごとに日別の最大カウントを集計
+    const userDayData = {};
+    users.forEach(user => {
+      userDayData[user] = new Array(todayDayOfYear + 1).fill(null);
     });
 
-    // 日付順にデータポイントを生成
-    const chartData = dates.map(dateStr => {
-      const dataPoint = { date: dateStr };
-      
-      users.forEach(user => {
-        if (groupedByDate[dateStr] && groupedByDate[dateStr][user] !== undefined) {
-          dataPoint[user] = groupedByDate[dateStr][user];
-          previousValues[user] = groupedByDate[dateStr][user];
+    timeseriesData.forEach(d => {
+      const jstDate = toJSTDate(d.date);
+      const dayIndex = getDayOfYear(jstDate);
+      if (dayIndex >= 0 && dayIndex <= todayDayOfYear) {
+        if (userDayData[d.name][dayIndex] === null || d.yearCount > userDayData[d.name][dayIndex]) {
+          userDayData[d.name][dayIndex] = d.yearCount;
+        }
+      }
+    });
+
+    // 前の値で埋める
+    users.forEach(user => {
+      let lastValue = null;
+      for (let i = 0; i <= todayDayOfYear; i++) {
+        if (userDayData[user][i] !== null) {
+          lastValue = userDayData[user][i];
         } else {
-          dataPoint[user] = previousValues[user] || null;
+          userDayData[user][i] = lastValue;
+        }
+      }
+    });
+
+    // 前年1位のデータを処理（日付を今年にマッピング）
+    let lastYearChampionData = null;
+    if (lastYearChampionTimeseries.length > 0 && lastYearChampion) {
+      lastYearChampionData = new Array(todayDayOfYear + 1).fill(null);
+      lastYearChampionTimeseries.forEach(d => {
+        const jstDate = toJSTDate(d.date);
+        // 前年の日付から日数を計算（前年の1/1基準）
+        const lastYearStart = new Date(Date.UTC(lastYear, 0, 1));
+        const dayIndex = Math.floor((jstDate - lastYearStart) / (24 * 60 * 60 * 1000));
+        if (dayIndex >= 0 && dayIndex <= todayDayOfYear) {
+          if (lastYearChampionData[dayIndex] === null || d.yearCount > lastYearChampionData[dayIndex]) {
+            lastYearChampionData[dayIndex] = d.yearCount;
+          }
         }
       });
-      
-      return dataPoint;
-    });
+      // 前の値で埋める
+      let lastValue = null;
+      for (let i = 0; i <= todayDayOfYear; i++) {
+        if (lastYearChampionData[i] !== null) {
+          lastValue = lastYearChampionData[i];
+        } else {
+          lastYearChampionData[i] = lastValue;
+        }
+      }
+    }
 
     // カラーパレット
     const colors = [
@@ -55,21 +109,31 @@ export function createRankingPage(rankings, timeseriesData) {
     // データセットの作成
     const datasets = users.map((user, index) => ({
       label: user,
-      data: chartData.map(d => d[user]),
+      data: userDayData[user],
       borderColor: colors[index % colors.length],
       tension: 0.4,
       fill: false,
       pointRadius: 0
     }));
 
+    // 前年1位のデータセットを追加
+    if (lastYearChampionData && lastYearChampion) {
+      datasets.push({
+        label: \`\${lastYear}年 \${lastYearChampion.name}\`,
+        data: lastYearChampionData,
+        borderColor: '#888888',
+        borderDash: [5, 5],
+        tension: 0.4,
+        fill: false,
+        pointRadius: 0
+      });
+    }
+
     // チャートの作成
     new Chart(document.getElementById('timeChart'), {
       type: 'line',
       data: {
-        labels: chartData.map(d => {
-          const date = new Date(d.date);
-          return \`\${date.getMonth() + 1}/\${date.getDate()}\`;
-        }),
+        labels: labels,
         datasets: datasets
       },
       options: {
@@ -83,8 +147,7 @@ export function createRankingPage(rankings, timeseriesData) {
           tooltip: {
             callbacks: {
               title: (context) => {
-                const date = new Date(chartData[context[0].dataIndex].date);
-                return \`\${date.getFullYear()}年\${date.getMonth() + 1}月\${date.getDate()}日\`;
+                return labels[context[0].dataIndex];
               }
             }
           },
@@ -182,6 +245,24 @@ export function createRankingPage(rankings, timeseriesData) {
           .user-link:hover {
             text-decoration: underline;
           }
+          .champion-banner {
+            width: 100%;
+            padding: 16px 20px;
+            background: linear-gradient(135deg, #ffd700 0%, #ffb347 100%);
+            border-radius: 8px;
+            text-align: center;
+            font-size: 18px;
+            color: #333;
+            box-shadow: 0 2px 8px rgba(255, 215, 0, 0.3);
+          }
+          .comparison-title {
+            margin-top: 40px;
+            font-size: 18px;
+            color: #666;
+          }
+          .comparison-table {
+            opacity: 0.8;
+          }
           @media (max-width: 480px) {
             .ranking-table th,
             .ranking-table td {
@@ -194,7 +275,14 @@ export function createRankingPage(rankings, timeseriesData) {
       <body>
         <div class="container">
           <a href="/" class="back-button">戻る</a>
-          <h1>カウントランキング</h1>
+
+          ${lastYearChampion ? `
+          <div class="champion-banner">
+            🏆 ${lastYear}年のマスター: <strong>${lastYearChampion.name}</strong>（${lastYearChampion.count}回）
+          </div>
+          ` : ''}
+
+          <h1>${currentYear}年 カウントランキング</h1>
           <table class="ranking-table">
             <thead>
               <tr>
@@ -213,6 +301,28 @@ export function createRankingPage(rankings, timeseriesData) {
               `).join('')}
             </tbody>
           </table>
+
+          ${lastYearSamePeriodRankings && lastYearSamePeriodRankings.length > 0 ? `
+          <h2 class="comparison-title">${lastYear}年 同期間ランキング（参考）</h2>
+          <table class="ranking-table comparison-table">
+            <thead>
+              <tr>
+                <th>順位</th>
+                <th>名前</th>
+                <th>カウント数</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${lastYearSamePeriodRankings.map((user, index) => `
+                <tr>
+                  <td>${index + 1}</td>
+                  <td><a href="/user/${user.userId}" class="user-link">${user.name}</a></td>
+                  <td>${user.count}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          ` : ''}
         </div>
 
         <div id="chart-container" class="mt-8" style="height: 400px; width: 100%;">

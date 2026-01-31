@@ -1,0 +1,5 @@
+deploy
+```
+wrangler deploy
+```
+

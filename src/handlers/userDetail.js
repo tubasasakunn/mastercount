@@ -1,4 +1,5 @@
 import { createUserDetailPage } from '../templates/userDetail';
+import { nowJST } from '../utils/timeUtils';
 
 /**
  * ユーザー詳細ページを処理
@@ -10,11 +11,15 @@ export async function handleUserDetail(request, env) {
   try {
     const userId = new URL(request.url).pathname.split('/')[2];
     if (!userId) {
-      return new Response('ユーザーIDが必要です', { 
+      return new Response('ユーザーIDが必要です', {
         status: 400,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' }
       });
     }
+
+    const jstNow = nowJST();
+    const currentYear = jstNow.getUTCFullYear();
+    const currentYearStart = `${currentYear}-01-01 00:00:00`;
 
     // ユーザー情報を取得
     const userInfo = await env.DB.prepare(
@@ -22,22 +27,30 @@ export async function handleUserDetail(request, env) {
     ).bind(userId).first();
 
     if (!userInfo) {
-      return new Response('ユーザーが見つかりません', { 
+      return new Response('ユーザーが見つかりません', {
         status: 404,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' }
       });
     }
 
-    // リンク履歴を取得（nullのリンクは除外）
-    const linkHistory = await env.DB.prepare(`
-      SELECT count, link, date
-      FROM link 
-      WHERE userId = ? AND link IS NOT NULL
-      ORDER BY count DESC 
-      LIMIT 50
-    `).bind(userId).all();
+    // 今年のカウント数を取得
+    const yearCount = await env.DB.prepare(`
+      SELECT COUNT(*) as count
+      FROM link
+      WHERE userId = ? AND date >= ?
+    `).bind(userId, currentYearStart).first();
 
-    return new Response(createUserDetailPage(userInfo, linkHistory.results), {
+    // 今年のリンク履歴を取得（nullのリンクは除外）
+    const linkHistory = await env.DB.prepare(`
+      SELECT count, link, date,
+        ROW_NUMBER() OVER (ORDER BY date ASC) as yearCount
+      FROM link
+      WHERE userId = ? AND link IS NOT NULL AND date >= ?
+      ORDER BY date DESC
+      LIMIT 50
+    `).bind(userId, currentYearStart).all();
+
+    return new Response(createUserDetailPage(userInfo, linkHistory.results, yearCount.count, currentYear), {
       headers: { 'Content-Type': 'text/html;charset=utf-8' },
     });
   } catch (error) {

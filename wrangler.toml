@@ -12,3 +12,9 @@ LINE_CHANNEL_ACCESS_TOKEN = "4pt518B5pRHn3zk/vZwvmYtjUooCBM6jPU/SnZq0Acog+eJDB7t
 binding = "DB"
 database_name = "master_count"
 database_id = "92dd9058-48af-4134-82b5-5ac87755dc60"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true

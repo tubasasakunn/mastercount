@@ -2,9 +2,11 @@
  * ユーザー詳細ページのHTMLを生成
  * @param {Object} userInfo - ユーザー情報
  * @param {Array} linkHistory - リンク履歴
+ * @param {number} yearCount - 今年のカウント数
+ * @param {number} currentYear - 今年
  * @returns {string}
  */
-export function createUserDetailPage(userInfo, linkHistory) {
+export function createUserDetailPage(userInfo, linkHistory, yearCount, currentYear) {
     return `
       <!DOCTYPE html>
       <html>
@@ -93,7 +95,7 @@ export function createUserDetailPage(userInfo, linkHistory) {
             
             <div class="user-info">
               <h1>${userInfo.name}さんの記録</h1>
-              <div class="count">累計カウント数: ${userInfo.count}</div>
+              <div class="count">${currentYear}年カウント数: ${yearCount}</div>
             </div>
   
             <table class="history-table">
@@ -107,7 +109,7 @@ export function createUserDetailPage(userInfo, linkHistory) {
               <tbody>
                 ${linkHistory.map(entry => `
                   <tr>
-                    <td>${entry.count}</td>
+                    <td>${entry.yearCount}</td>
                     <td class="link-cell">
                       ${entry.link ? `<a href="${entry.link}" target="_blank">${entry.link}</a>` : '-'}
                     </td>
