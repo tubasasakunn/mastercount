@@ -8,9 +8,10 @@ import { handleUserDetail } from './handlers/userDetail';
 import { handleAdult } from './handlers/adult';
 import { pushMessageJob } from './handlers/cron/pushMessage';
 import { dormantUserCheckJob } from './handlers/cron/dormantUserCheck';
+import { reportError } from './error-log';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
       const path = url.pathname;
@@ -63,7 +64,8 @@ export default {
 
     } catch (error) {
       console.error('一般エラー:', error);
-      return new Response('サーバーエラーが発生しました', { 
+      reportError(ctx, 'UnhandledError', error);
+      return new Response('サーバーエラーが発生しました', {
         status: 500,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' }
       });
@@ -82,12 +84,17 @@ export default {
     console.log(`現在時刻 (JST): ${hours}:${minutes}`);
     
     // 常にプッシュメッセージ送信ジョブを実行
-    ctx.waitUntil(pushMessageJob(env));
-    
+    // waitUntil に渡した Promise の失敗は握り潰されるので、ここで拾って記録する
+    ctx.waitUntil(
+      pushMessageJob(env).catch((err) => reportError(ctx, 'PushMessageJobError', err))
+    );
+
     // 日本時間の0時0分〜0時4分の場合は休眠ユーザーチェックも実行
     if (hours === 0 && minutes >= 0 && minutes < 5) {
       console.log('日本時間0時のため休眠ユーザーチェックを実行');
-      ctx.waitUntil(dormantUserCheckJob(env));
+      ctx.waitUntil(
+        dormantUserCheckJob(env).catch((err) => reportError(ctx, 'DormantUserCheckJobError', err))
+      );
     }
   },
 };
